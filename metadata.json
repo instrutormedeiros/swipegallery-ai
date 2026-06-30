@@ -1,0 +1,6 @@
+{
+  "name": "SwipeGallery AI",
+  "description": "Gerenciador inteligente de galeria com gestos (Tinder-style) e IA para limpeza, busca e organização local de fotos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
