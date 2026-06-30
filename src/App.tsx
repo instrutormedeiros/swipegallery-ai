@@ -40,7 +40,8 @@ export default function App() {
     undoLastAction,
     executePermanentDeletion,
     resetGallery,
-    uploadAndAnalyzePhoto,
+    addBrowserFilesToGallery,
+    connectDeviceGallery,
     performSearch,
     renameFace,
     toggleOfflineMode,
@@ -114,7 +115,8 @@ export default function App() {
               photos={photos}
               onStartCleaning={triggerCleaningWithFilter}
               onNavigateToTab={navigateToTab}
-              onUploadFile={uploadAndAnalyzePhoto}
+              onConnectGallery={connectDeviceGallery}
+              onBrowserFilesSelected={addBrowserFilesToGallery}
               analysisLoading={analysisLoading}
             />
           )}
@@ -185,7 +187,7 @@ export default function App() {
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Configurações</h3>
-                <p className="text-xs text-slate-500">Ajuste privacidade, busca e dados da demo.</p>
+                <p className="text-xs text-slate-500">Ajuste privacidade, busca e dados locais.</p>
               </div>
               <button
                 id="btn-close-settings"
@@ -201,7 +203,7 @@ export default function App() {
               <SettingsToggle
                 id="btn-settings-toggle-offline"
                 label="Modo local"
-                description="Usa busca e classificação simuladas quando a IA online não estiver configurada."
+                description="Mantém busca e classificação no aparelho sem enviar fotos para servidor."
                 enabled={offlineMode}
                 onClick={toggleOfflineMode}
               />
@@ -215,7 +217,7 @@ export default function App() {
               <SettingsToggle
                 id="btn-settings-toggle-geo"
                 label="Metadados de local"
-                description="Exibe cidades estimadas nas fotos da demo e nas fotos analisadas."
+                description="Exibe informações de local quando elas existirem nos metadados."
                 enabled={geoEnabled}
                 onClick={toggleGeoEnabled}
               />
@@ -230,7 +232,7 @@ export default function App() {
                 }}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 py-3 text-xs font-bold text-rose-500 transition-all hover:bg-slate-100"
               >
-                <Database className="h-4 w-4" /> Restaurar demo
+                <Database className="h-4 w-4" /> Limpar dados locais
               </button>
               <button
                 id="btn-close-settings-footer"

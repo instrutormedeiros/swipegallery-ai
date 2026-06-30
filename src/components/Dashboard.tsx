@@ -29,7 +29,8 @@ interface DashboardProps {
   photos: Photo[];
   onStartCleaning: (categoryFilter?: string) => void;
   onNavigateToTab: (tab: string) => void;
-  onUploadFile: (file: File) => void;
+  onConnectGallery: () => void;
+  onBrowserFilesSelected: (files: FileList | File[]) => void;
   analysisLoading: boolean;
 }
 
@@ -38,7 +39,8 @@ export function Dashboard({
   photos, 
   onStartCleaning, 
   onNavigateToTab, 
-  onUploadFile,
+  onConnectGallery,
+  onBrowserFilesSelected,
   analysisLoading 
 }: DashboardProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -63,14 +65,14 @@ export function Dashboard({
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      onUploadFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      onBrowserFilesSelected(e.dataTransfer.files);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      onUploadFile(e.target.files[0]);
+    if (e.target.files && e.target.files.length > 0) {
+      onBrowserFilesSelected(e.target.files);
     }
   };
 
@@ -86,7 +88,7 @@ export function Dashboard({
       {/* Dynamic Header Badge */}
       <div className="flex justify-between items-center bg-white border border-slate-200/85 rounded-2xl p-4 shadow-xs">
         <div>
-          <span className="text-xs text-indigo-600 font-mono tracking-wider uppercase font-semibold">Galeria do app</span>
+          <span className="text-xs text-indigo-600 font-mono tracking-wider uppercase font-semibold">Galeria do aparelho</span>
           <h2 className="text-xl font-bold text-slate-900 mt-0.5">Status da Galeria</h2>
         </div>
         <div className="text-right">
@@ -104,7 +106,7 @@ export function Dashboard({
             </span>
             <h3 className="text-2xl font-bold text-slate-900 tracking-tight">Liberar Espaço do Celular</h3>
             <p className="text-slate-500 text-sm max-w-sm leading-relaxed">
-              Revise duplicatas, imagens borradas e comprovantes antigos para liberar até <span className="font-bold text-indigo-600">{formatBytes(stats.estimatedBytesReleased || 15700000)}</span> de espaço estimado.
+              Conecte a galeria do celular ou tablet, revise as fotos reais por gesto e separe o que quer manter ou remover.
             </p>
           </div>
 
@@ -142,10 +144,10 @@ export function Dashboard({
         {/* Big Action Button */}
         <button
           id="btn-start-cleaning"
-          onClick={() => onStartCleaning()}
+          onClick={photos.length > 0 ? () => onStartCleaning() : onConnectGallery}
           className="w-full mt-6 py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-2xl shadow-lg shadow-indigo-600/10 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
         >
-          Começar limpeza <ArrowRight className="w-4 h-4" />
+          {photos.length > 0 ? 'Começar limpeza' : 'Conectar galeria'} <ArrowRight className="w-4 h-4" />
         </button>
       </div>
 
@@ -158,7 +160,7 @@ export function Dashboard({
           </div>
           <div className="mt-4">
             <span className="text-2xl font-mono font-bold text-slate-900 block">{stats.totalPhotos}</span>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Na Galeria</span>
+            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Lidas</span>
           </div>
         </div>
 
@@ -169,7 +171,7 @@ export function Dashboard({
           </div>
           <div className="mt-4">
             <span className="text-2xl font-mono font-bold text-slate-900 block">{stats.totalVideos}</span>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Na Demo</span>
+            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Em breve</span>
           </div>
         </div>
 
@@ -182,7 +184,7 @@ export function Dashboard({
           </div>
           <div className="mt-4">
             <span className="text-2xl font-mono font-bold text-slate-900 block">{stats.analyzedCount}</span>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Classificadas</span>
+            <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">No app</span>
           </div>
         </div>
 
@@ -286,16 +288,16 @@ export function Dashboard({
         </div>
       </div>
 
-      {/* Drag & Drop Local Upload Box */}
+      {/* Native gallery connection */}
       <div className="space-y-3">
-        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Testar com Suas Fotos</h4>
+        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Galeria real</h4>
         <div 
           id="dropzone"
           onDragEnter={handleDrag}
           onDragOver={handleDrag}
           onDragLeave={handleDrag}
           onDrop={handleDrop}
-          onClick={() => fileInputRef.current?.click()}
+          onClick={onConnectGallery}
           className={`border-2 border-dashed rounded-2xl p-6 flex flex-col items-center justify-center gap-3 cursor-pointer transition-all ${
             dragActive 
               ? 'border-indigo-500 bg-indigo-50' 
@@ -303,17 +305,19 @@ export function Dashboard({
           }`}
         >
           <input 
+            id="device-gallery-input"
             type="file" 
             ref={fileInputRef}
             onChange={handleFileSelect}
             className="hidden" 
             accept="image/*"
+            multiple
           />
           {analysisLoading ? (
             <div className="flex flex-col items-center gap-2">
               <div className="w-8 h-8 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin" />
-              <span className="text-xs text-slate-700 font-medium">Analisando sua imagem...</span>
-              <span className="text-[10px] text-slate-400">Gerando categoria, descrição e sinais de revisão</span>
+              <span className="text-xs text-slate-700 font-medium">Abrindo galeria...</span>
+              <span className="text-[10px] text-slate-400">O aparelho vai pedir permissão para acessar suas fotos</span>
             </div>
           ) : (
             <>
@@ -321,8 +325,8 @@ export function Dashboard({
                 <Upload className="w-5 h-5" />
               </div>
               <div className="text-center space-y-1">
-                <span className="text-sm font-semibold text-slate-800 block">Arraste uma foto ou clique para importar</span>
-                <span className="text-xs text-slate-400 leading-normal block">Com chave de IA configurada, a análise usa o servidor; sem chave, entra em modo local.</span>
+                <span className="text-sm font-semibold text-slate-800 block">Conectar fotos da galeria</span>
+                <span className="text-xs text-slate-400 leading-normal block">No app instalado, isso abre a galeria nativa e pede permissão. No navegador, usa o seletor de arquivos como fallback.</span>
               </div>
             </>
           )}

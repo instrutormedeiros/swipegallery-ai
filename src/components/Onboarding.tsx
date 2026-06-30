@@ -35,13 +35,13 @@ export function Onboarding({ onComplete }: OnboardingProps) {
     },
     {
       title: "Privacidade Transparente",
-      description: "Suas decisões ficam salvas neste navegador. Fotos da demo funcionam localmente; quando você importar uma foto e a IA online estiver configurada, apenas essa imagem escolhida é enviada ao servidor para análise.",
+      description: "Suas decisões ficam salvas no aparelho. O app lê as fotos pela galeria nativa e não precisa enviar suas imagens para um servidor para você revisar por gestos.",
       icon: Shield,
       color: "from-teal-500 to-emerald-600"
     },
     {
       title: "Solicitação de Acesso",
-      description: "Para começarmos, vamos abrir uma galeria de demonstração. Suas imagens originais permanecem intactas e nenhuma remoção acontece sem passar pela revisão final.",
+      description: "Para começarmos, toque em conectar galeria. O celular ou tablet vai exibir a permissão de Fotos e você escolhe quais imagens deseja revisar.",
       icon: Trash2,
       color: "from-blue-500 to-indigo-600"
     }
@@ -131,7 +131,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         >
           {step === steps.length ? (
             <>
-              <CheckCircle className="w-5 h-5" /> Permitir Acesso & Iniciar
+              <CheckCircle className="w-5 h-5" /> Iniciar e conectar galeria
             </>
           ) : (
             "Continuar"

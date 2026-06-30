@@ -4,10 +4,68 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Camera, MediaType, MediaTypeSelection, type MediaResult } from '@capacitor/camera';
 import { Photo, GalleryStats } from '../types';
-import { SEED_PHOTOS } from '../data';
 
-const LOCAL_STORAGE_KEY = 'swipegallery_state_v2';
+const LOCAL_STORAGE_KEY = 'swipegallery_state_v3';
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function getLocalPhotoDescription(fileName?: string): string {
+  const name = (fileName || '').toLowerCase();
+  if (name.includes('screenshot') || name.includes('print')) return 'Foto real da galeria identificada como possível captura de tela.';
+  if (name.includes('receipt') || name.includes('recibo') || name.includes('nota')) return 'Foto real da galeria com possível documento ou comprovante.';
+  if (name.includes('blur') || name.includes('borrada')) return 'Foto real da galeria marcada para revisão de qualidade.';
+  return 'Foto real lida da galeria do dispositivo.';
+}
+
+function getLocalCategory(fileName?: string): Photo['category'] {
+  const name = (fileName || '').toLowerCase();
+  if (name.includes('screenshot') || name.includes('print')) return 'prints';
+  if (name.includes('receipt') || name.includes('recibo') || name.includes('nota') || name.includes('documento')) return 'documentos';
+  if (name.includes('blur') || name.includes('borrada')) return 'borradas';
+  return 'outros';
+}
+
+function isLikelyBlurry(fileName?: string): boolean {
+  const name = (fileName || '').toLowerCase();
+  return name.includes('blur') || name.includes('borrada') || name.includes('ruim');
+}
+
+function photoFromMediaResult(media: MediaResult, index: number): Photo | null {
+  if (media.type !== MediaType.Photo) return null;
+
+  const imageUrl = media.uri
+    ? Capacitor.convertFileSrc(media.uri)
+    : media.thumbnail
+      ? `data:image/jpeg;base64,${media.thumbnail}`
+      : '';
+
+  if (!imageUrl) return null;
+
+  return {
+    id: `device_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`,
+    url: imageUrl,
+    date: new Date().toISOString().split('T')[0],
+    location: 'Galeria do dispositivo',
+    sizeBytes: 0,
+    category: 'outros',
+    isBlurry: false,
+    isDuplicate: false,
+    faces: [],
+    status: 'pending',
+    analyzedByAI: false,
+    description: 'Foto real selecionada da galeria do dispositivo.'
+  };
+}
 
 export function useGallery() {
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -34,17 +92,17 @@ export function useGallery() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        setPhotos(parsed.photos || SEED_PHOTOS);
+        setPhotos(parsed.photos || []);
         setOfflineMode(!!parsed.offlineMode);
         setPermissionsGranted(!!parsed.permissionsGranted);
         setFacialRecognitionEnabled(parsed.facialRecognitionEnabled !== false);
         setGeoEnabled(parsed.geoEnabled !== false);
         if (parsed.namedFaces) setNamedFaces(parsed.namedFaces);
       } catch (e) {
-        setPhotos(SEED_PHOTOS);
+        setPhotos([]);
       }
     } else {
-      setPhotos(SEED_PHOTOS);
+      setPhotos([]);
     }
   }, []);
 
@@ -114,7 +172,7 @@ export function useGallery() {
   // Reset demo
   const resetGallery = useCallback(() => {
     localStorage.removeItem(LOCAL_STORAGE_KEY);
-    setPhotos(SEED_PHOTOS);
+    setPhotos([]);
     setHistory([]);
     setPermissionsGranted(true);
     setOfflineMode(false);
@@ -124,51 +182,84 @@ export function useGallery() {
     setSearchResults({ ids: [], explanation: null });
   }, []);
 
-  // Upload and analyze a new photo
-  const uploadAndAnalyzePhoto = useCallback(async (file: File) => {
+  const addBrowserFilesToGallery = useCallback(async (files: FileList | File[]) => {
     setAnalysisLoading(true);
     try {
-      // Convert file to base64
-      const reader = new FileReader();
-      const base64Promise = new Promise<string>((resolve) => {
-        reader.onload = () => resolve(reader.result as string);
-        reader.readAsDataURL(file);
+      const selectedFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
+      const importedPhotos = await Promise.all(selectedFiles.map(async (file, index) => ({
+        id: `browser_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`,
+        url: await readFileAsDataUrl(file),
+        date: new Date(file.lastModified || Date.now()).toISOString().split('T')[0],
+        location: 'Galeria selecionada',
+        sizeBytes: file.size,
+        category: getLocalCategory(file.name),
+        isBlurry: isLikelyBlurry(file.name),
+        isDuplicate: false,
+        faces: [],
+        status: 'pending' as const,
+        analyzedByAI: false,
+        description: getLocalPhotoDescription(file.name)
+      })));
+
+      setPhotos(prev => {
+        const updated = [...importedPhotos, ...prev];
+        saveToLocalStorage(updated, offlineMode, true, facialRecognitionEnabled, geoEnabled, namedFaces);
+        return updated;
       });
-      const base64Data = await base64Promise;
-
-      const body = {
-        base64Data,
-        mimeType: file.type,
-        fileName: file.name,
-        sizeBytes: file.size
-      };
-
-      const endpoint = offlineMode ? '/api/analyze' : '/api/analyze'; // We pass to same endpoint, server handles if API key is missing
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-
-      if (!res.ok) {
-        throw new Error('Falha ao analisar a foto.');
-      }
-
-      const responseData = await res.json();
-      if (responseData.photo) {
-        setPhotos(prev => {
-          const updated = [responseData.photo, ...prev];
-          saveToLocalStorage(updated, offlineMode, permissionsGranted, facialRecognitionEnabled, geoEnabled, namedFaces);
-          return updated;
-        });
-      }
+      setPermissionsGranted(true);
     } catch (err) {
       console.error(err);
-      alert('Erro ao carregar e analisar a imagem. O app rodará em modo de simulação local.');
+      alert('Não foi possível ler as fotos selecionadas da galeria.');
     } finally {
       setAnalysisLoading(false);
     }
-  }, [offlineMode, permissionsGranted, facialRecognitionEnabled, geoEnabled, namedFaces, saveToLocalStorage]);
+  }, [offlineMode, facialRecognitionEnabled, geoEnabled, namedFaces, saveToLocalStorage]);
+
+  const connectDeviceGallery = useCallback(async () => {
+    setAnalysisLoading(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const currentPermission = await Camera.checkPermissions();
+        if (currentPermission.photos !== 'granted' && currentPermission.photos !== 'limited') {
+          const permission = await Camera.requestPermissions({ permissions: ['photos'] });
+          if (permission.photos !== 'granted' && permission.photos !== 'limited') {
+            throw new Error('Permissão de fotos negada.');
+          }
+        }
+
+        const result = await Camera.chooseFromGallery({
+          mediaType: MediaTypeSelection.Photo,
+          allowMultipleSelection: true,
+          limit: 0,
+          includeMetadata: true,
+          quality: 80,
+          targetWidth: 1200,
+          correctOrientation: true
+        });
+
+        const importedPhotos = result.results
+          .map((media, index) => photoFromMediaResult(media, index))
+          .filter((photo): photo is Photo => Boolean(photo));
+
+        if (importedPhotos.length === 0) return;
+
+        setPhotos(prev => {
+          const updated = [...importedPhotos, ...prev];
+          saveToLocalStorage(updated, offlineMode, true, facialRecognitionEnabled, geoEnabled, namedFaces);
+          return updated;
+        });
+        setPermissionsGranted(true);
+        return;
+      }
+
+      document.getElementById('device-gallery-input')?.click();
+    } catch (err) {
+      console.error(err);
+      alert('Não foi possível acessar a galeria. Verifique a permissão de Fotos do aparelho.');
+    } finally {
+      setAnalysisLoading(false);
+    }
+  }, [offlineMode, facialRecognitionEnabled, geoEnabled, namedFaces, saveToLocalStorage]);
 
   // Intelligent Semantic Search
   const performSearch = useCallback(async (query: string) => {
@@ -257,7 +348,7 @@ export function useGallery() {
   // Compute live statistics
   const stats: GalleryStats = {
     totalPhotos: photos.length,
-    totalVideos: 1, // Simulated static videos count
+    totalVideos: 0,
     analyzedCount: photos.filter(p => p.analyzedByAI).length,
     pendingCount: photos.filter(p => p.status === 'pending').length,
     keepCount: photos.filter(p => p.status === 'keep' || p.status === 'favorite').length,
@@ -283,7 +374,8 @@ export function useGallery() {
     undoLastAction,
     executePermanentDeletion,
     resetGallery,
-    uploadAndAnalyzePhoto,
+    addBrowserFilesToGallery,
+    connectDeviceGallery,
     performSearch,
     renameFace,
     toggleOfflineMode,
